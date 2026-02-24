@@ -77,13 +77,90 @@ function showTab(name) {
 
   if (name === 'logs') startLogPolling();
   else stopLogPolling();
-  if (name === 'dashboard') refreshDashboard();
+  if (name === 'dashboard') {
+    refreshDashboard();
+    startDashboardPolling();
+  } else {
+    stopDashboardPolling();
+  }
   if (name === 'targets') refreshTargets();
   if (name === 'boards') refreshBoards();
   if (name === 'editor') refreshEditorList();
 }
 
 // ── Dashboard ────────────────────────────────────────────────────────
+let dashboardPollTimer = null;
+
+function isDashboardVisible() {
+  const panel = document.getElementById('tab-dashboard');
+  return panel && !panel.classList.contains('hidden');
+}
+
+function renderBoardStatusCards(boards, status, timestamp) {
+  const ts = timestamp || Date.now();
+  return boards.map(board => {
+    const bs = status?.boards?.[board.name];
+    const current = bs?.current || 'idle';
+    const lastSend = bs?.lastSend ? new Date(bs.lastSend).toLocaleTimeString() : '--';
+    const targets = bs?.targetCount || 0;
+    const rendering = bs?.rendering ? '<span class="inline-block w-2 h-2 bg-yellow-400 rounded-full animate-pulse ml-1"></span>' : '';
+    const previewUrl = `/api/board-preview/${encodeURIComponent(board.name)}?t=${ts}`;
+    return `
+      <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="font-medium text-white">${esc(board.name)}</h3>
+          <span class="text-xs text-gray-500">${esc(board.geo)}</span>
+        </div>
+        <p class="text-xs text-gray-500 mb-1">${esc(board.host)}</p>
+        <div class="mt-2 pt-2 border-t border-gray-800 space-y-1">
+          <p class="text-sm text-gray-300">Now: <span class="text-brand-400">${esc(current)}</span>${rendering}</p>
+          <p class="text-xs text-gray-500">Targets: ${targets} &middot; Last sent: ${lastSend}</p>
+          <div class="mt-3">
+            <img src="${previewUrl}" alt="Preview of ${esc(current)}" class="rounded-lg border border-gray-700 bg-gray-950"
+              onerror="this.style.display='none'" style="image-rendering: pixelated; image-rendering: crisp-edges; width: 256px; height: auto; max-width: 100%;">
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function updateStatusBadge(status) {
+  const badge = document.getElementById('statusBadge');
+  if (!badge) return;
+  if (status?.running) {
+    badge.textContent = 'Running';
+    badge.className = 'px-2.5 py-1 text-xs font-medium rounded-full bg-green-900/50 text-green-400';
+  } else {
+    badge.textContent = 'Stopped';
+    badge.className = 'px-2.5 py-1 text-xs font-medium rounded-full bg-red-900/50 text-red-400';
+  }
+}
+
+/** Light poll: only fetches /status and updates board cards + badge (no full reload) */
+async function pollDashboardStatus() {
+  if (!isDashboardVisible()) return;
+  try {
+    const status = await api('/status');
+    updateStatusBadge(status);
+    const container = document.getElementById('boardStatusCards');
+    if (boardsList.length > 0 && container) {
+      container.innerHTML = renderBoardStatusCards(boardsList, status);
+    }
+  } catch (_) { /* ignore poll errors, avoid toast spam */ }
+}
+
+function startDashboardPolling() {
+  stopDashboardPolling();
+  dashboardPollTimer = setInterval(pollDashboardStatus, 5000);
+}
+
+function stopDashboardPolling() {
+  if (dashboardPollTimer) {
+    clearInterval(dashboardPollTimer);
+    dashboardPollTimer = null;
+  }
+}
+
 async function refreshDashboard() {
   try {
     const [configData, status, apps] = await Promise.all([
@@ -101,14 +178,7 @@ async function refreshDashboard() {
     document.getElementById('statTargets').textContent = `${enabledCount} / ${targetsList.length}`;
     document.getElementById('statApps').textContent = apps.length;
 
-    const badge = document.getElementById('statusBadge');
-    if (status.running) {
-      badge.textContent = 'Running';
-      badge.className = 'px-2.5 py-1 text-xs font-medium rounded-full bg-green-900/50 text-green-400';
-    } else {
-      badge.textContent = 'Stopped';
-      badge.className = 'px-2.5 py-1 text-xs font-medium rounded-full bg-red-900/50 text-red-400';
-    }
+    updateStatusBadge(status);
 
     const container = document.getElementById('boardStatusCards');
     if (boardsList.length === 0) {
@@ -116,31 +186,7 @@ async function refreshDashboard() {
       return;
     }
 
-    const ts = Date.now();
-    container.innerHTML = boardsList.map(board => {
-      const bs = status.boards?.[board.name];
-      const current = bs?.current || 'idle';
-      const lastSend = bs?.lastSend ? new Date(bs.lastSend).toLocaleTimeString() : '--';
-      const targets = bs?.targetCount || 0;
-      const rendering = bs?.rendering ? '<span class="inline-block w-2 h-2 bg-yellow-400 rounded-full animate-pulse ml-1"></span>' : '';
-      const previewUrl = `/api/board-preview/${encodeURIComponent(board.name)}?t=${ts}`;
-      return `
-        <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
-          <div class="flex items-center justify-between mb-2">
-            <h3 class="font-medium text-white">${esc(board.name)}</h3>
-            <span class="text-xs text-gray-500">${esc(board.geo)}</span>
-          </div>
-          <p class="text-xs text-gray-500 mb-1">${esc(board.host)}</p>
-          <div class="mt-2 pt-2 border-t border-gray-800 space-y-1">
-            <p class="text-sm text-gray-300">Now: <span class="text-brand-400">${esc(current)}</span>${rendering}</p>
-            <p class="text-xs text-gray-500">Targets: ${targets} &middot; Last sent: ${lastSend}</p>
-            <div class="mt-3">
-              <img src="${previewUrl}" alt="Preview of ${esc(current)}" class="rounded-lg border border-gray-700 bg-gray-950"
-                onerror="this.style.display='none'" style="image-rendering: pixelated; image-rendering: crisp-edges; width: 256px; height: auto; max-width: 100%;">
-            </div>
-          </div>
-        </div>`;
-    }).join('');
+    container.innerHTML = renderBoardStatusCards(boardsList, status);
   } catch (err) {
     toast(err.message, true);
   }
@@ -169,7 +215,7 @@ async function refreshTargets() {
             <button onclick="toggleTarget(${i})" class="px-2 py-0.5 text-xs font-medium rounded ${enabledClass} hover:opacity-80 transition flex-shrink-0">${enabledLabel}</button>
             <div class="min-w-0">
               <p class="text-sm font-medium text-white truncate">${esc(name)}</p>
-              <p class="text-xs text-gray-500 truncate">Board: ${esc(t.board)} &middot; Loop: ${t.looptime || 10}s</p>
+              <p class="text-xs text-gray-500 truncate">Board: ${esc(t.board)} &middot; Loop: ${t.looptime || 10}s${t.cache_minutes ? ` &middot; Cache: ${t.cache_minutes}m` : ''}</p>
               ${t.config ? `<p class="text-xs text-gray-600 truncate mt-0.5 font-mono">${esc(t.config.substring(0, 80))}${t.config.length > 80 ? '...' : ''}</p>` : ''}
             </div>
           </div>
@@ -208,6 +254,7 @@ async function openAddTarget() {
   document.getElementById('tf_config').value = '';
   document.getElementById('tf_looptime').value = '10';
   document.getElementById('tf_filename').value = '';
+  document.getElementById('tf_cache_minutes').value = '0';
   document.getElementById('tf_enabled').checked = true;
   configRawMode = false;
   document.getElementById('tf_configRawToggle').checked = false;
@@ -230,6 +277,7 @@ function editTarget(index) {
   document.getElementById('tf_config').value = t.config || '';
   document.getElementById('tf_looptime').value = t.looptime || 10;
   document.getElementById('tf_filename').value = t.filename || '';
+  document.getElementById('tf_cache_minutes').value = t.cache_minutes || '0';
   document.getElementById('tf_enabled').checked = t.enabled !== false;
   configRawMode = false;
   document.getElementById('tf_configRawToggle').checked = false;
@@ -397,12 +445,13 @@ async function saveTarget(e) {
     : getConfigFromForm();
   const looptime = parseInt(document.getElementById('tf_looptime').value) || 10;
   const filename = document.getElementById('tf_filename').value.trim();
+  const cacheMinutes = parseInt(document.getElementById('tf_cache_minutes').value, 10);
   const enabled = document.getElementById('tf_enabled').checked;
 
   if (!pixlet) return toast('Select a pixlet app', true);
   if (!board) return toast('Select at least one board', true);
 
-  const body = { pixlet, board, config, looptime, enabled };
+  const body = { pixlet, board, config, looptime, enabled, cache_minutes: Math.max(0, cacheMinutes) || 0 };
   if (filename) body.filename = filename;
 
   try {
@@ -669,4 +718,4 @@ async function restartScheduler() {
 
 // ── Init ─────────────────────────────────────────────────────────────
 refreshDashboard();
-setInterval(refreshDashboard, 5000);
+startDashboardPolling();

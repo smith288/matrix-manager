@@ -115,6 +115,7 @@ router.post('/targets', (req, res) => {
       config: target.config || '',
       enabled: target.enabled !== false,
       looptime: target.looptime || 10,
+      cache_minutes: Math.max(0, parseInt(target.cache_minutes, 10) || 0),
       ...(target.filename ? { filename: target.filename } : {}),
     });
     config.save(data);
