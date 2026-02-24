@@ -1,0 +1,7 @@
+id: applereport
+name: Apple Sales Report
+author: matrix-manager
+summary: Daily Apple App Store sales breakdown by app
+description: Fetches Apple sales report from Homebridge API and displays a simple breakdown (units, proceeds) for the configured app.
+filename: applereport.star
+package_name: applereport

@@ -1,0 +1,8 @@
+---
+id: appleweather
+name: Apple Weather
+summary: Apple Weather forecast
+desc: Display Apple Weather three day forecast based on coordinates.
+author: sudeepban
+fileName: apple_weather.star
+packageName: appleweather

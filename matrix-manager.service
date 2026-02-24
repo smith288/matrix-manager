@@ -1,0 +1,15 @@
+[Unit]
+Description=Matrix Manager - LED Matrix Board Controller
+After=network.target
+
+[Service]
+WorkingDirectory=/home/pi/matrix-manager
+Type=simple
+User=pi
+Restart=on-failure
+RestartSec=10
+ExecStart=/usr/bin/node /home/pi/matrix-manager/server.js
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,26 @@
+{
+  "looptime": 30,
+  "targets": [
+    {
+      "board": "Scoreboard",
+      "pixlet": "customclock",
+      "config": "location={\"lat\":\"\",\"lng\":\"\",\"timezone\":\"America/New_York\"}",
+      "enabled": true,
+      "looptime": 5
+    },
+    {
+      "board": "Scoreboard",
+      "pixlet": "analogclock",
+      "config": "",
+      "enabled": true,
+      "looptime": 10
+    }
+  ],
+  "boards": [
+    {
+      "name": "Scoreboard",
+      "geo": "128x64",
+      "host": "scoreboard.local"
+    }
+  ]
+}
