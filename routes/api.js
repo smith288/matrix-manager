@@ -211,6 +211,17 @@ router.put('/apps/:name/star', (req, res) => {
   }
 });
 
+// ── App metadata (manifest or .star docstring) ────────────────────────
+router.get('/apps/:name/metadata', (req, res) => {
+  try {
+    const metadata = config.readAppMetadata(req.params.name);
+    if (!metadata) return res.status(404).json({ error: 'App not found' });
+    res.json(metadata);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ── Config schema (parsed from .star for structured config UI) ───────
 router.get('/apps/:name/config-schema', (req, res) => {
   try {

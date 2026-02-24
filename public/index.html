@@ -90,18 +90,33 @@
 
     <!-- Add/Edit Target Modal -->
     <div id="targetModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4">
-      <div class="bg-gray-900 border border-gray-700 rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6">
+      <div class="bg-gray-900 border border-gray-700 rounded-2xl w-full max-w-4xl max-h-[92vh] overflow-y-auto p-6">
         <h3 id="targetModalTitle" class="text-lg font-semibold text-white mb-4">Add Target</h3>
-        <form id="targetForm" class="space-y-4" onsubmit="saveTarget(event)">
-          <input type="hidden" id="tf_editIndex" value="-1">
-
-          <div>
-            <label class="block text-xs text-gray-400 mb-1">Pixlet App</label>
-            <input id="tf_pixletSearch" type="text" placeholder="Search apps..." oninput="filterAppList()" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 outline-none">
-            <select id="tf_pixlet" size="6" class="w-full mt-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-1 focus:ring-brand-500 outline-none"></select>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- App details panel (right or stacked on small screens) -->
+          <div id="tf_appDetails" class="lg:col-span-1 order-first lg:order-last">
+            <div class="bg-gray-800/60 border border-gray-700 rounded-xl p-4 h-full min-h-[140px]">
+              <p class="text-xs text-gray-500 uppercase tracking-wider mb-2">App Details</p>
+              <p id="tf_metadataPlaceholder" class="text-sm text-gray-500">Select an app to see details</p>
+              <div id="tf_metadataContent" class="hidden space-y-2">
+                <p id="tf_metaName" class="text-sm font-medium text-white"></p>
+                <p id="tf_metaSummary" class="text-xs text-gray-300"></p>
+                <p id="tf_metaDesc" class="text-xs text-gray-400 leading-relaxed max-h-24 overflow-y-auto"></p>
+                <p id="tf_metaAuthor" class="text-xs text-gray-500">By <span id="tf_metaAuthorVal"></span></p>
+              </div>
+            </div>
           </div>
+          <!-- Form column -->
+          <form id="targetForm" class="lg:col-span-2 space-y-4" onsubmit="saveTarget(event)">
+            <input type="hidden" id="tf_editIndex" value="-1">
 
-          <div>
+            <div>
+              <label class="block text-xs text-gray-400 mb-1">Pixlet App</label>
+              <input id="tf_pixletSearch" type="text" placeholder="Search apps..." oninput="filterAppList()" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 outline-none">
+              <select id="tf_pixlet" size="8" class="w-full mt-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-1 focus:ring-brand-500 outline-none"></select>
+            </div>
+
+            <div>
             <label class="block text-xs text-gray-400 mb-1">Board(s)</label>
             <div id="tf_boardCheckboxes" class="flex flex-wrap gap-2"></div>
           </div>
@@ -146,6 +161,7 @@
             <button type="submit" class="px-4 py-2 text-sm bg-brand-600 hover:bg-brand-700 text-white rounded-lg transition">Save</button>
           </div>
         </form>
+        </div>
       </div>
     </div>
   </section>
@@ -217,14 +233,14 @@
   </section>
 
   <!-- ═══ GITHUB ═══ -->
-  <section id="tab-github" class="tab-content fade-in hidden">
-    <div class="flex items-center justify-between mb-4">
+  <section id="tab-github" class="tab-content fade-in hidden flex flex-col min-h-[calc(100vh-200px)]">
+    <div class="flex items-center justify-between mb-4 flex-shrink-0">
       <h2 class="text-base font-semibold text-white">GitHub Sync</h2>
       <button onclick="checkGithub()" id="btnCheckGithub" class="px-3 py-1.5 text-xs bg-brand-600 hover:bg-brand-700 text-white rounded-lg transition">Check for Updates</button>
     </div>
-    <p class="text-sm text-gray-400 mb-4">Compare your local apps with the <a href="https://github.com/tidbyt/community/tree/main/apps" target="_blank" class="text-brand-400 hover:underline">tidbyt/community</a> repository.</p>
-    <div id="githubStatus" class="mb-4"></div>
-    <div id="githubResults" class="space-y-2"></div>
+    <p class="text-sm text-gray-400 mb-4 flex-shrink-0">Compare your local apps with the <a href="https://github.com/tidbyt/community/tree/main/apps" target="_blank" class="text-brand-400 hover:underline">tidbyt/community</a> repository.</p>
+    <div id="githubStatus" class="mb-4 flex-shrink-0"></div>
+    <div id="githubResults" class="flex-1 min-h-0 flex flex-col"></div>
   </section>
 
   <!-- ═══ LOGS ═══ -->

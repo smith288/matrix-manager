@@ -8,7 +8,9 @@ node_modules/
 
 # Runtime & generated
 backups/
+apps/
 tmp/
+.cache/
 target.json
 *.log
 npm-debug.log*

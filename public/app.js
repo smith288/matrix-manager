@@ -83,6 +83,7 @@ function showTab(name) {
   } else {
     stopDashboardPolling();
   }
+  if (name === 'github') loadGithubFromCache();
   if (name === 'targets') refreshTargets();
   if (name === 'boards') refreshBoards();
   if (name === 'editor') refreshEditorList();
@@ -115,9 +116,9 @@ function renderBoardStatusCards(boards, status, timestamp) {
         <div class="mt-2 pt-2 border-t border-gray-800 space-y-1">
           <p class="text-sm text-gray-300">Now: <span class="text-brand-400">${esc(current)}</span>${rendering}</p>
           <p class="text-xs text-gray-500">Targets: ${targets} &middot; Last sent: ${lastSend}</p>
-          <div class="mt-3">
-            <img src="${previewUrl}" alt="Preview of ${esc(current)}" class="rounded-lg border border-gray-700 bg-gray-950"
-              onerror="this.style.display='none'" style="image-rendering: pixelated; image-rendering: crisp-edges; width: 256px; height: auto; max-width: 100%;">
+          <div class="mt-3 min-h-[64px] w-full max-w-[256px]" style="aspect-ratio: 2/1;">
+            <img src="${previewUrl}" alt="Preview of ${esc(current)}" class="rounded-lg border border-gray-700 bg-gray-950 w-full h-full object-contain"
+              onerror="this.style.display='none'" style="image-rendering: pixelated; image-rendering: crisp-edges;">
           </div>
         </div>
       </div>`;
@@ -144,7 +145,9 @@ async function pollDashboardStatus() {
     updateStatusBadge(status);
     const container = document.getElementById('boardStatusCards');
     if (boardsList.length > 0 && container) {
+      const scrollY = window.scrollY;
       container.innerHTML = renderBoardStatusCards(boardsList, status);
+      requestAnimationFrame(() => window.scrollTo(0, scrollY));
     }
   } catch (_) { /* ignore poll errors, avoid toast spam */ }
 }
@@ -267,6 +270,7 @@ async function openAddTarget() {
   populateBoardCheckboxes([]);
   const sel = document.getElementById('tf_pixlet');
   loadConfigSchema(sel.value || '');
+  loadAppMetadata(sel.value || '');
   document.getElementById('targetModal').classList.remove('hidden');
 }
 
@@ -284,10 +288,11 @@ function editTarget(index) {
   toggleConfigMode();
 
   if (appsList.length === 0) {
-    api('/apps').then(a => { appsList = a; populateAppSelect(t.pixlet); loadConfigSchema(t.pixlet, t.config); });
+    api('/apps').then(a => { appsList = a; populateAppSelect(t.pixlet); loadConfigSchema(t.pixlet, t.config); loadAppMetadata(t.pixlet); });
   } else {
     populateAppSelect(t.pixlet);
     loadConfigSchema(t.pixlet, t.config);
+    loadAppMetadata(t.pixlet);
   }
   const selectedBoards = t.board.split(',').map(b => b.trim());
   populateBoardCheckboxes(selectedBoards);
@@ -305,7 +310,10 @@ function populateAppSelect(selected = '') {
   sel.innerHTML = filtered.map(a =>
     `<option value="${esc(a.name)}" ${a.name === selected ? 'selected' : ''}>${esc(a.name)}</option>`
   ).join('');
-  sel.onchange = () => loadConfigSchema(sel.value);
+  sel.onchange = () => {
+    loadConfigSchema(sel.value);
+    loadAppMetadata(sel.value);
+  };
 }
 
 function filterAppList() { populateAppSelect(document.getElementById('tf_pixlet').value); }
@@ -337,6 +345,30 @@ function toggleConfigMode() {
     if (configSchema && configSchema.fields) {
       renderConfigForm(configSchema.fields, vals);
     }
+  }
+}
+
+async function loadAppMetadata(appName) {
+  const placeholder = document.getElementById('tf_metadataPlaceholder');
+  const content = document.getElementById('tf_metadataContent');
+  if (!appName) {
+    placeholder.classList.remove('hidden');
+    content.classList.add('hidden');
+    placeholder.textContent = 'Select an app to see details';
+    return;
+  }
+  try {
+    const meta = await api(`/apps/${encodeURIComponent(appName)}/metadata`);
+    placeholder.classList.add('hidden');
+    content.classList.remove('hidden');
+    document.getElementById('tf_metaName').textContent = meta.name || appName;
+    document.getElementById('tf_metaSummary').textContent = meta.summary || '';
+    document.getElementById('tf_metaDesc').textContent = meta.description || '';
+    document.getElementById('tf_metaAuthorVal').textContent = meta.author || '—';
+  } catch (_) {
+    placeholder.classList.remove('hidden');
+    content.classList.add('hidden');
+    placeholder.textContent = 'No details available';
   }
 }
 
@@ -604,6 +636,96 @@ function revertStarFile() {
 }
 
 // ── GitHub Sync ──────────────────────────────────────────────────────
+let githubCompareResult = null;
+
+function renderGithubResult(result) {
+  githubCompareResult = result;
+
+  document.getElementById('githubStatus').innerHTML = `
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
+        <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">Remote Apps</p>
+        <p class="text-xl font-bold text-white">${result.remoteCount}</p>
+      </div>
+      <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
+        <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">Local Apps</p>
+        <p class="text-xl font-bold text-white">${result.localCount}</p>
+      </div>
+      <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
+        <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">New Available</p>
+        <p class="text-xl font-bold text-brand-400">${result.newApps.length}</p>
+      </div>
+      <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
+        <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">Local Only</p>
+        <p class="text-xl font-bold text-yellow-400">${result.localOnly.length}</p>
+      </div>
+    </div>`;
+
+  const container = document.getElementById('githubResults');
+  if (result.newApps.length === 0) {
+    container.innerHTML = '<p class="text-sm text-gray-400 mt-2">All remote apps are installed locally. You\'re up to date!</p>';
+  } else {
+    renderGithubAppsList(result.newApps);
+  }
+}
+
+function renderGithubAppsList(apps) {
+  const container = document.getElementById('githubResults');
+  const search = (document.getElementById('githubAppSearch')?.value || '').toLowerCase().trim();
+  const filtered = search
+    ? apps.filter(name => name.toLowerCase().includes(search))
+    : apps;
+  const githubBase = 'https://github.com/tidbyt/community/tree/main/apps';
+
+  const listContainer = document.getElementById('githubAppsList');
+  if (listContainer) {
+    // Only update list and count—don't replace search input (keeps focus)
+    document.getElementById('githubAppsCount').textContent = `New Apps Available (${filtered.length}${search ? ` of ${apps.length}` : ''})`;
+    listContainer.innerHTML = filtered.length === 0
+      ? `<p class="text-sm text-gray-500 py-4">No apps match "${esc(search)}"</p>`
+      : filtered.map(name => `
+        <div class="bg-gray-900 border border-gray-800 rounded-lg px-4 py-2 flex items-center justify-between gap-3">
+          <a href="${githubBase}/${encodeURIComponent(name)}" target="_blank" rel="noopener" class="text-sm text-brand-400 hover:underline truncate flex-1 min-w-0">${esc(name)}</a>
+          <div class="flex items-center gap-2 flex-shrink-0">
+            <a href="${githubBase}/${encodeURIComponent(name)}" target="_blank" rel="noopener" class="px-2.5 py-1 text-xs bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg transition">View on GitHub</a>
+            <button onclick="downloadApp('${esc(name)}', this)" class="px-2.5 py-1 text-xs bg-brand-600 hover:bg-brand-700 text-white rounded-lg transition">Download</button>
+          </div>
+        </div>`).join('');
+    return;
+  }
+
+  // Initial render: create full structure including search input
+  container.innerHTML = `
+    <h3 id="githubAppsCount" class="text-sm font-semibold text-white mb-2 flex-shrink-0">New Apps Available (${filtered.length}${search ? ` of ${apps.length}` : ''})</h3>
+    <input id="githubAppSearch" type="text" placeholder="Search apps..." oninput="filterGithubApps()" class="w-full mb-2 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:ring-1 focus:ring-brand-500 outline-none flex-shrink-0">
+    <div id="githubAppsList" class="flex-1 min-h-0 overflow-y-auto space-y-1">
+      ${filtered.length === 0 ? `<p class="text-sm text-gray-500 py-4">No apps match "${esc(search)}"</p>` : filtered.map(name => `
+        <div class="bg-gray-900 border border-gray-800 rounded-lg px-4 py-2 flex items-center justify-between gap-3">
+          <a href="${githubBase}/${encodeURIComponent(name)}" target="_blank" rel="noopener" class="text-sm text-brand-400 hover:underline truncate flex-1 min-w-0">${esc(name)}</a>
+          <div class="flex items-center gap-2 flex-shrink-0">
+            <a href="${githubBase}/${encodeURIComponent(name)}" target="_blank" rel="noopener" class="px-2.5 py-1 text-xs bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg transition">View on GitHub</a>
+            <button onclick="downloadApp('${esc(name)}', this)" class="px-2.5 py-1 text-xs bg-brand-600 hover:bg-brand-700 text-white rounded-lg transition">Download</button>
+          </div>
+        </div>`).join('')}
+    </div>`;
+}
+
+function filterGithubApps() {
+  if (!githubCompareResult || githubCompareResult.newApps.length === 0) return;
+  renderGithubAppsList(githubCompareResult.newApps);
+}
+
+/** Load from cache when opening the GitHub tab (instant if cached, fetches if stale) */
+async function loadGithubFromCache() {
+  try {
+    const result = await api('/github/compare');
+    renderGithubResult(result);
+  } catch (_) {
+    document.getElementById('githubStatus').innerHTML = '';
+    document.getElementById('githubResults').innerHTML = '';
+  }
+}
+
 async function checkGithub() {
   const btn = document.getElementById('btnCheckGithub');
   btn.textContent = 'Checking...';
@@ -611,44 +733,7 @@ async function checkGithub() {
 
   try {
     const result = await api('/github/compare');
-    document.getElementById('githubStatus').innerHTML = `
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
-          <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">Remote Apps</p>
-          <p class="text-xl font-bold text-white">${result.remoteCount}</p>
-        </div>
-        <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
-          <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">Local Apps</p>
-          <p class="text-xl font-bold text-white">${result.localCount}</p>
-        </div>
-        <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
-          <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">New Available</p>
-          <p class="text-xl font-bold text-brand-400">${result.newApps.length}</p>
-        </div>
-        <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
-          <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">Local Only</p>
-          <p class="text-xl font-bold text-yellow-400">${result.localOnly.length}</p>
-        </div>
-      </div>`;
-
-    const container = document.getElementById('githubResults');
-    if (result.newApps.length === 0) {
-      container.innerHTML = '<p class="text-sm text-gray-400 mt-2">All remote apps are installed locally. You\'re up to date!</p>';
-    } else {
-      const githubBase = 'https://github.com/tidbyt/community/tree/main/apps';
-      container.innerHTML = `
-        <h3 class="text-sm font-semibold text-white mb-2">New Apps Available (${result.newApps.length})</h3>
-        <div class="max-h-96 overflow-y-auto space-y-1">
-          ${result.newApps.map(name => `
-            <div class="bg-gray-900 border border-gray-800 rounded-lg px-4 py-2 flex items-center justify-between gap-3">
-              <a href="${githubBase}/${encodeURIComponent(name)}" target="_blank" rel="noopener" class="text-sm text-brand-400 hover:underline truncate flex-1 min-w-0">${esc(name)}</a>
-              <div class="flex items-center gap-2 flex-shrink-0">
-                <a href="${githubBase}/${encodeURIComponent(name)}" target="_blank" rel="noopener" class="px-2.5 py-1 text-xs bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg transition">View on GitHub</a>
-                <button onclick="downloadApp('${esc(name)}', this)" class="px-2.5 py-1 text-xs bg-brand-600 hover:bg-brand-700 text-white rounded-lg transition">Download</button>
-              </div>
-            </div>`).join('')}
-        </div>`;
-    }
+    renderGithubResult(result);
   } catch (err) {
     document.getElementById('githubStatus').innerHTML = `<p class="text-sm text-red-400">${esc(err.message)}</p>`;
   } finally {
