@@ -79,9 +79,9 @@ function showTab(name) {
   else stopLogPolling();
   if (name === 'dashboard') {
     refreshDashboard();
-    startDashboardPolling();
+    connectDashboardWs();
   } else {
-    stopDashboardPolling();
+    disconnectDashboardWs();
   }
   if (name === 'github') loadGithubFromCache();
   if (name === 'targets') refreshTargets();
@@ -90,11 +90,60 @@ function showTab(name) {
 }
 
 // ── Dashboard ────────────────────────────────────────────────────────
-let dashboardPollTimer = null;
+let dashboardWs = null;
+let dashboardWsReconnectTimer = null;
 
 function isDashboardVisible() {
   const panel = document.getElementById('tab-dashboard');
   return panel && !panel.classList.contains('hidden');
+}
+
+function getWsUrl() {
+  const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${location.host}/ws`;
+}
+
+function applyDashboardStatus(status) {
+  if (!status) return;
+  updateStatusBadge(status);
+  const container = document.getElementById('boardStatusCards');
+  if (boardsList.length > 0 && container) {
+    const scrollY = window.scrollY;
+    container.innerHTML = renderBoardStatusCards(boardsList, status);
+    requestAnimationFrame(() => window.scrollTo(0, scrollY));
+  }
+}
+
+function connectDashboardWs() {
+  if (!isDashboardVisible()) return;
+  if (dashboardWs?.readyState === WebSocket.OPEN) return;
+  try {
+    dashboardWs = new WebSocket(getWsUrl());
+    dashboardWs.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.type === 'board-update' && msg.status) applyDashboardStatus(msg.status);
+      } catch (_) {}
+    };
+    dashboardWs.onclose = () => {
+      dashboardWs = null;
+      if (isDashboardVisible()) {
+        dashboardWsReconnectTimer = setTimeout(connectDashboardWs, 3000);
+      }
+    };
+    dashboardWs.onerror = () => { dashboardWs?.close(); };
+  } catch (_) {}
+}
+
+function disconnectDashboardWs() {
+  if (dashboardWsReconnectTimer) {
+    clearTimeout(dashboardWsReconnectTimer);
+    dashboardWsReconnectTimer = null;
+  }
+  if (dashboardWs) {
+    dashboardWs.close();
+    dashboardWs = null;
+  }
 }
 
 function renderBoardStatusCards(boards, status, timestamp) {
@@ -137,32 +186,6 @@ function updateStatusBadge(status) {
   }
 }
 
-/** Light poll: only fetches /status and updates board cards + badge (no full reload) */
-async function pollDashboardStatus() {
-  if (!isDashboardVisible()) return;
-  try {
-    const status = await api('/status');
-    updateStatusBadge(status);
-    const container = document.getElementById('boardStatusCards');
-    if (boardsList.length > 0 && container) {
-      const scrollY = window.scrollY;
-      container.innerHTML = renderBoardStatusCards(boardsList, status);
-      requestAnimationFrame(() => window.scrollTo(0, scrollY));
-    }
-  } catch (_) { /* ignore poll errors, avoid toast spam */ }
-}
-
-function startDashboardPolling() {
-  stopDashboardPolling();
-  dashboardPollTimer = setInterval(pollDashboardStatus, 5000);
-}
-
-function stopDashboardPolling() {
-  if (dashboardPollTimer) {
-    clearInterval(dashboardPollTimer);
-    dashboardPollTimer = null;
-  }
-}
 
 async function refreshDashboard() {
   try {
@@ -803,4 +826,6 @@ async function restartScheduler() {
 
 // ── Init ─────────────────────────────────────────────────────────────
 refreshDashboard();
-startDashboardPolling();
+if (document.getElementById('tab-dashboard') && !document.getElementById('tab-dashboard').classList.contains('hidden')) {
+  connectDashboardWs();
+}

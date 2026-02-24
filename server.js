@@ -1,9 +1,11 @@
 require('dotenv').config();
 
+const http = require('http');
 const express = require('express');
 const path = require('path');
 const apiRouter = require('./routes/api');
 const scheduler = require('./lib/scheduler');
+const wsServer = require('./lib/ws');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -19,7 +21,10 @@ app.get('/{*splat}', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-app.listen(PORT, '0.0.0.0', () => {
+const server = http.createServer(app);
+wsServer.attach(server);
+
+server.listen(PORT, '0.0.0.0', () => {
   console.log(`Matrix Manager running at http://0.0.0.0:${PORT}`);
   scheduler.start();
 });
