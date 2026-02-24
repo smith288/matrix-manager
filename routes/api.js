@@ -5,6 +5,7 @@ const config = require('../lib/config');
 const scheduler = require('../lib/scheduler');
 const pixlet = require('../lib/pixlet');
 const github = require('../lib/github');
+const schemaParser = require('../lib/schemaParser');
 
 const router = express.Router();
 
@@ -204,6 +205,18 @@ router.put('/apps/:name/star', (req, res) => {
     }
     const result = config.writeStarFile(req.params.name, content);
     res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── Config schema (parsed from .star for structured config UI) ───────
+router.get('/apps/:name/config-schema', (req, res) => {
+  try {
+    const result = config.readStarFile(req.params.name);
+    if (!result) return res.status(404).json({ error: 'App not found' });
+    const schema = schemaParser.parseConfigSchema(result.content);
+    res.json(schema);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

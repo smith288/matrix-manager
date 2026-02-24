@@ -5,6 +5,8 @@ let targetsList = [];
 let editorOriginal = '';
 let editorCurrentApp = '';
 let logPollTimer = null;
+let configSchema = null;
+let configRawMode = false;
 
 // ── Helpers ──────────────────────────────────────────────────────────
 async function api(path, opts = {}) {
@@ -32,6 +34,33 @@ function esc(str) {
   const d = document.createElement('div');
   d.textContent = str;
   return d.innerHTML;
+}
+
+function parseConfigString(s) {
+  const obj = {};
+  if (!s || !s.trim()) return obj;
+  s.trim().split(/\s+/).forEach(part => {
+    const eq = part.indexOf('=');
+    if (eq > 0) {
+      let key = part.slice(0, eq);
+      let val = part.slice(eq + 1);
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'")))
+        val = val.slice(1, -1).replace(/\\"/g, '"');
+      obj[key] = val;
+    }
+  });
+  return obj;
+}
+
+function serializeConfig(obj) {
+  return Object.entries(obj)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => {
+      const str = String(v);
+      if (str.includes(' ') || str.includes('=') || str.includes('"')) return `${k}="${str.replace(/"/g, '\\"')}"`;
+      return `${k}=${str}`;
+    })
+    .join(' ');
 }
 
 // ── Tabs ─────────────────────────────────────────────────────────────
@@ -180,12 +209,17 @@ async function openAddTarget() {
   document.getElementById('tf_looptime').value = '10';
   document.getElementById('tf_filename').value = '';
   document.getElementById('tf_enabled').checked = true;
+  configRawMode = false;
+  document.getElementById('tf_configRawToggle').checked = false;
+  toggleConfigMode();
 
   if (appsList.length === 0) {
     try { appsList = await api('/apps'); } catch (_) {}
   }
   populateAppSelect();
   populateBoardCheckboxes([]);
+  const sel = document.getElementById('tf_pixlet');
+  loadConfigSchema(sel.value || '');
   document.getElementById('targetModal').classList.remove('hidden');
 }
 
@@ -197,11 +231,15 @@ function editTarget(index) {
   document.getElementById('tf_looptime').value = t.looptime || 10;
   document.getElementById('tf_filename').value = t.filename || '';
   document.getElementById('tf_enabled').checked = t.enabled !== false;
+  configRawMode = false;
+  document.getElementById('tf_configRawToggle').checked = false;
+  toggleConfigMode();
 
   if (appsList.length === 0) {
-    api('/apps').then(a => { appsList = a; populateAppSelect(t.pixlet); });
+    api('/apps').then(a => { appsList = a; populateAppSelect(t.pixlet); loadConfigSchema(t.pixlet, t.config); });
   } else {
     populateAppSelect(t.pixlet);
+    loadConfigSchema(t.pixlet, t.config);
   }
   const selectedBoards = t.board.split(',').map(b => b.trim());
   populateBoardCheckboxes(selectedBoards);
@@ -219,6 +257,7 @@ function populateAppSelect(selected = '') {
   sel.innerHTML = filtered.map(a =>
     `<option value="${esc(a.name)}" ${a.name === selected ? 'selected' : ''}>${esc(a.name)}</option>`
   ).join('');
+  sel.onchange = () => loadConfigSchema(sel.value);
 }
 
 function filterAppList() { populateAppSelect(document.getElementById('tf_pixlet').value); }
@@ -235,13 +274,127 @@ function populateBoardCheckboxes(selectedBoards) {
   }).join('');
 }
 
+function toggleConfigMode() {
+  configRawMode = document.getElementById('tf_configRawToggle').checked;
+  const structured = document.getElementById('tf_configStructured');
+  const textarea = document.getElementById('tf_config');
+  if (configRawMode) {
+    structured.classList.add('hidden');
+    textarea.classList.remove('hidden');
+    textarea.value = getConfigFromForm();
+  } else {
+    textarea.classList.add('hidden');
+    structured.classList.remove('hidden');
+    const vals = parseConfigString(textarea.value);
+    if (configSchema && configSchema.fields) {
+      renderConfigForm(configSchema.fields, vals);
+    }
+  }
+}
+
+async function loadConfigSchema(appName, initialConfig = '') {
+  const container = document.getElementById('tf_configStructured');
+  const loading = document.getElementById('tf_configLoading');
+  configSchema = null;
+
+  if (!appName) {
+    loading.textContent = 'Select an app to see config options';
+    loading.classList.remove('hidden');
+    container.querySelectorAll('.config-field').forEach(el => el.remove());
+    return;
+  }
+
+  loading.textContent = 'Loading config schema...';
+  loading.classList.remove('hidden');
+  container.querySelectorAll('.config-field').forEach(el => el.remove());
+
+  try {
+    const schema = await api(`/apps/${encodeURIComponent(appName)}/config-schema`);
+    configSchema = schema;
+    loading.classList.add('hidden');
+    const values = parseConfigString(initialConfig);
+    renderConfigForm(schema.fields, values);
+  } catch (err) {
+    loading.textContent = `Could not load schema: ${err.message}. Use raw mode.`;
+    loading.classList.remove('hidden');
+    document.getElementById('tf_config').value = initialConfig;
+  }
+}
+
+function renderConfigForm(fields, values = {}) {
+  const container = document.getElementById('tf_configStructured');
+  const loading = document.getElementById('tf_configLoading');
+  loading.classList.add('hidden');
+  container.querySelectorAll('.config-field').forEach(el => el.remove());
+
+  if (!fields || fields.length === 0) {
+    loading.textContent = 'No config parameters found. Use raw mode for custom keys.';
+    loading.classList.remove('hidden');
+    return;
+  }
+
+  fields.forEach(f => {
+    const div = document.createElement('div');
+    div.className = 'config-field';
+    const id = 'cfg_' + f.id.replace(/[^a-zA-Z0-9_]/g, '_');
+    const val = values[f.id] !== undefined ? values[f.id] : (f.default ?? '');
+    const vStr = String(val);
+
+    if (f.type === 'boolean') {
+      div.innerHTML = `
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" data-config-key="${esc(f.id)}" id="${id}" ${vStr === 'true' || vStr === '1' ? 'checked' : ''} class="w-4 h-4 rounded bg-gray-700 border-gray-600 text-brand-500">
+          <span class="text-sm text-gray-300">${esc(f.name)}</span>
+        </label>
+        ${f.desc ? `<p class="text-xs text-gray-500 mt-0.5 ml-6">${esc(f.desc)}</p>` : ''}`;
+    } else if (f.type === 'dropdown' && f.options && f.options.length > 0) {
+      const opts = f.options.map(o => `<option value="${esc(o.value)}" ${o.value === vStr ? 'selected' : ''}>${esc(o.display)}</option>`).join('');
+      div.innerHTML = `
+        <label class="block text-xs text-gray-400 mb-0.5">${esc(f.name)}</label>
+        <select data-config-key="${esc(f.id)}" id="${id}" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-1 focus:ring-brand-500 outline-none">
+          ${opts}
+        </select>
+        ${f.desc ? `<p class="text-xs text-gray-500 mt-0.5">${esc(f.desc)}</p>` : ''}`;
+    } else if (f.type === 'location') {
+      div.innerHTML = `
+        <label class="block text-xs text-gray-400 mb-0.5">${esc(f.name)}</label>
+        <textarea data-config-key="${esc(f.id)}" id="${id}" rows="4" placeholder='{"lat":"...","lng":"...","timezone":"..."}' class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:ring-1 focus:ring-brand-500 outline-none font-mono">${esc(vStr)}</textarea>
+        ${f.desc ? `<p class="text-xs text-gray-500 mt-0.5">${esc(f.desc)}</p>` : ''}`;
+    } else {
+      div.innerHTML = `
+        <label class="block text-xs text-gray-400 mb-0.5">${esc(f.name)}</label>
+        <input type="text" data-config-key="${esc(f.id)}" id="${id}" value="${esc(vStr)}" placeholder="${esc(f.default || '')}" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:ring-1 focus:ring-brand-500 outline-none">
+        ${f.desc ? `<p class="text-xs text-gray-500 mt-0.5">${esc(f.desc)}</p>` : ''}`;
+    }
+    container.appendChild(div);
+  });
+}
+
+function getConfigFromForm() {
+  if (!configSchema || !configSchema.fields) return document.getElementById('tf_config').value;
+  const obj = {};
+  configSchema.fields.forEach(f => {
+    const el = document.querySelector(`[data-config-key="${f.id}"]`);
+    if (!el) return;
+    if (f.type === 'boolean') {
+      obj[f.id] = el.checked ? 'true' : 'false';
+    } else {
+      const v = el.value.trim();
+      if (v) obj[f.id] = v;
+    }
+  });
+  return serializeConfig(obj);
+}
+
 async function saveTarget(e) {
   e.preventDefault();
   const index = parseInt(document.getElementById('tf_editIndex').value);
   const pixlet = document.getElementById('tf_pixlet').value;
   const checkedBoards = [...document.querySelectorAll('input[name="tf_board"]:checked')].map(cb => cb.value);
   const board = checkedBoards.join(',');
-  const config = document.getElementById('tf_config').value.trim();
+  const config = configRawMode
+    ? document.getElementById('tf_config').value.trim()
+    : getConfigFromForm();
   const looptime = parseInt(document.getElementById('tf_looptime').value) || 10;
   const filename = document.getElementById('tf_filename').value.trim();
   const enabled = document.getElementById('tf_enabled').checked;

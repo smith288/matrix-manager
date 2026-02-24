@@ -107,8 +107,17 @@
           </div>
 
           <div>
-            <label class="block text-xs text-gray-400 mb-1">Config Parameters</label>
-            <textarea id="tf_config" rows="3" placeholder="key1=value1 key2=value2" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:ring-1 focus:ring-brand-500 outline-none font-mono"></textarea>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs text-gray-400">Config Parameters</label>
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input id="tf_configRawToggle" type="checkbox" onchange="toggleConfigMode()" class="w-3.5 h-3.5 rounded bg-gray-700 border-gray-600 text-brand-500">
+                <span class="text-xs text-gray-500">Raw mode</span>
+              </label>
+            </div>
+            <div id="tf_configStructured" class="space-y-3 p-3 bg-gray-800/50 border border-gray-700 rounded-lg max-h-64 overflow-y-auto">
+              <p id="tf_configLoading" class="text-xs text-gray-500">Select an app to see config options</p>
+            </div>
+            <textarea id="tf_config" rows="3" placeholder="key1=value1 key2=value2" class="hidden w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:ring-1 focus:ring-brand-500 outline-none font-mono"></textarea>
           </div>
 
           <div class="grid grid-cols-2 gap-4">
