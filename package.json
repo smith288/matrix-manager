@@ -11,6 +11,8 @@
   "dependencies": {
     "dotenv": "^17.3.1",
     "express": "^5.2.1",
+    "gifuct-js": "^2.1.2",
+    "pngjs": "^7.0.0",
     "ws": "^8.19.0"
   }
 }

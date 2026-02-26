@@ -6,6 +6,7 @@ const scheduler = require('../lib/scheduler');
 const pixlet = require('../lib/pixlet');
 const github = require('../lib/github');
 const schemaParser = require('../lib/schemaParser');
+const gifFrames = require('../lib/gifFrames');
 
 const router = express.Router();
 
@@ -242,6 +243,71 @@ router.get('/status', (req, res) => {
 router.get('/logs', (req, res) => {
   const since = parseInt(req.query.since || '0', 10);
   res.json(scheduler.getLogs(since));
+});
+
+// Extract animated GIF frames (for TrendGIF - Pixlet's Image only shows first frame)
+router.get('/gif-frames', async (req, res) => {
+  try {
+    const url = req.query.url;
+    if (!url) {
+      return res.status(400).json({ error: 'url query parameter is required' });
+    }
+    const { frames, delays } = await gifFrames.getFramesFromUrl(url);
+    res.json({ frames, delays });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Preview page: HTML wrapper that embeds the GIF so browsers animate it reliably
+router.get('/preview', (req, res) => {
+  const appName = req.query.app || '';
+  const configStr = (req.query.config || '').replace(/\s+/g, ' ').trim();
+  let imgUrl = '/api/preview/image';
+  if (appName) {
+    const params = new URLSearchParams({ app: appName });
+    if (configStr) params.set('config', configStr);
+    params.set('t', Date.now()); // cache bust
+    imgUrl += '?' + params.toString();
+  }
+  res.type('text/html').send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Preview: ${appName || 'App'}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: #0a0a0f; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: system-ui, sans-serif; color: #888; }
+    .frame { background: #111; border: 2px solid #333; border-radius: 8px; padding: 16px; box-shadow: 0 0 24px rgba(0,0,0,0.5); }
+    img { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+    .meta { margin-top: 12px; font-size: 12px; text-align: center; }
+    .error { color: #e44; padding: 16px; }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <img id="preview" src="${imgUrl}" alt="App preview" onerror="this.parentElement.innerHTML='<div class=error>Failed to render</div>'">
+  </div>
+  <p class="meta">${appName ? appName + ' preview' : 'Select an app'}</p>
+</body>
+</html>`);
+});
+
+// Raw GIF for preview (called by the HTML page's img tag)
+router.get('/preview/image', async (req, res) => {
+  try {
+    const appName = req.query.app;
+    const configStr = (req.query.config || '').replace(/\s+/g, ' ').trim();
+    if (!appName) {
+      return res.status(400).json({ error: 'app query parameter is required' });
+    }
+    const outputFilename = `preview_${Date.now()}.gif`;
+    const outputPath = await pixlet.render(appName, configStr, outputFilename);
+    res.type('image/gif').set('Cache-Control', 'no-cache, no-store').sendFile(path.resolve(outputPath));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // Serve the current image displayed on a board (from tmp folder)

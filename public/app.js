@@ -246,6 +246,7 @@ async function refreshTargets() {
             </div>
           </div>
           <div class="flex gap-1.5 flex-shrink-0">
+            <button onclick="testTargetInBrowser(${i})" class="px-2.5 py-1 text-xs bg-brand-600/60 hover:bg-brand-600 text-white rounded-lg transition" title="Test in browser">Test</button>
             <button onclick="editTarget(${i})" class="px-2.5 py-1 text-xs bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg transition">Edit</button>
             <button onclick="deleteTarget(${i})" class="px-2.5 py-1 text-xs bg-red-900/40 hover:bg-red-900/60 text-red-400 rounded-lg transition">Del</button>
           </div>
@@ -272,6 +273,14 @@ async function deleteTarget(index) {
     toast('Target deleted');
     refreshTargets();
   } catch (err) { toast(err.message, true); }
+}
+
+function testTargetInBrowser(index) {
+  const t = targetsList[index];
+  if (!t) return;
+  const params = new URLSearchParams({ app: t.pixlet });
+  if (t.config) params.set('config', t.config);
+  window.open('/api/preview?' + params.toString(), '_blank', 'noopener,noreferrer');
 }
 
 async function openAddTarget() {
@@ -324,6 +333,21 @@ function editTarget(index) {
 
 function closeTargetModal() {
   document.getElementById('targetModal').classList.add('hidden');
+}
+
+function testAppInBrowser() {
+  const pixlet = document.getElementById('tf_pixlet').value;
+  if (!pixlet) {
+    toast('Select an app first', true);
+    return;
+  }
+  const config = configRawMode
+    ? document.getElementById('tf_config').value.trim()
+    : getConfigFromForm();
+  const params = new URLSearchParams({ app: pixlet });
+  if (config) params.set('config', config);
+  const url = '/api/preview?' + params.toString();
+  window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 function populateAppSelect(selected = '') {
