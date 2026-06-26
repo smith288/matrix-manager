@@ -53,6 +53,8 @@ Targets can be assigned to multiple boards using a comma-separated board list (e
 | **LED matrix board(s)** | Must accept images via [Flaschen-Taschen](https://github.com/hzeller/flaschen-taschen) protocol (`send-image -h <host>`) |
 | **Pixlet apps** | `.star` app directories under `APPS_DIR` (download via GitHub Sync or copy manually) |
 
+> **Raspberry Pi 3 and older:** `pixlet render` may not support some `.star` files that use newer concepts as those platforms have software limitations; use a Pi 4 or newer for best results (for example, unsupported CPU architecture or older system libraries). Matrix Manager can still manage boards and schedules on those devices, but local rendering may fail. Use a Raspberry Pi 4 or newer for reliable `.star` rendering.
+
 The repo includes prebuilt `send-image` and `send-video` binaries for pushing content to Flaschen-Taschen displays. Override the path with `SEND_IMAGE_PATH` if you use a different build.
 
 ## Installation
@@ -323,6 +325,7 @@ Check the **Logs** tab or server console. Common causes:
 - Missing or invalid app in `APPS_DIR`
 - Invalid config parameters for the app
 - Pixlet render timeout (30 seconds)
+- Raspberry Pi 3 or older — `pixlet render` may not support some `.star` files that use newer concepts as those platforms have software limitations; use a Pi 4 or newer for best results.
 
 ### Board not updating
 
