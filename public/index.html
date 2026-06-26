@@ -263,6 +263,21 @@
 
 </main>
 
+<!-- Preview Modal -->
+<div id="previewModal" class="fixed inset-0 bg-black/60 z-[60] hidden flex items-center justify-center p-4" onclick="if(event.target===this) closePreviewModal()">
+  <div class="bg-gray-900 border border-gray-700 rounded-2xl w-full max-w-2xl max-h-[92vh] overflow-hidden flex flex-col">
+    <div class="flex items-center justify-between px-6 py-4 border-b border-gray-800">
+      <h3 id="previewModalTitle" class="text-lg font-semibold text-white">App Preview</h3>
+      <button type="button" onclick="closePreviewModal()" class="text-gray-400 hover:text-white transition text-xl leading-none" aria-label="Close">&times;</button>
+    </div>
+    <div class="p-6 flex flex-col items-center justify-center min-h-[200px] overflow-auto">
+      <p id="previewModalLoading" class="text-sm text-gray-500">Rendering preview...</p>
+      <p id="previewModalError" class="hidden text-sm text-red-400">Failed to render preview</p>
+      <img id="previewModalImg" class="hidden rounded-lg border border-gray-700 bg-gray-950 max-w-full" style="image-rendering: pixelated; image-rendering: crisp-edges;" alt="App preview">
+    </div>
+  </div>
+</div>
+
 <!-- Toast -->
 <div id="toast" class="fixed bottom-6 right-6 z-50 hidden">
   <div class="bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 shadow-xl flex items-center gap-2">

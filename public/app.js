@@ -275,12 +275,44 @@ async function deleteTarget(index) {
   } catch (err) { toast(err.message, true); }
 }
 
+function buildPreviewImageUrl(appName, config) {
+  const params = new URLSearchParams({ app: appName, t: Date.now() });
+  if (config) params.set('config', config);
+  return '/api/preview/image?' + params.toString();
+}
+
+function openPreviewModal(appName, config) {
+  const modal = document.getElementById('previewModal');
+  const img = document.getElementById('previewModalImg');
+  const title = document.getElementById('previewModalTitle');
+  const loading = document.getElementById('previewModalLoading');
+  const error = document.getElementById('previewModalError');
+
+  title.textContent = appName ? `${appName} Preview` : 'App Preview';
+  error.classList.add('hidden');
+  loading.classList.remove('hidden');
+  img.classList.add('hidden');
+  img.onload = () => {
+    loading.classList.add('hidden');
+    img.classList.remove('hidden');
+  };
+  img.onerror = () => {
+    loading.classList.add('hidden');
+    error.classList.remove('hidden');
+  };
+  img.src = buildPreviewImageUrl(appName, config);
+  modal.classList.remove('hidden');
+}
+
+function closePreviewModal() {
+  document.getElementById('previewModal').classList.add('hidden');
+  document.getElementById('previewModalImg').src = '';
+}
+
 function testTargetInBrowser(index) {
   const t = targetsList[index];
   if (!t) return;
-  const params = new URLSearchParams({ app: t.pixlet });
-  if (t.config) params.set('config', t.config);
-  window.open('/api/preview?' + params.toString(), '_blank', 'noopener,noreferrer');
+  openPreviewModal(t.pixlet, t.config);
 }
 
 async function openAddTarget() {
@@ -344,10 +376,7 @@ function testAppInBrowser() {
   const config = configRawMode
     ? document.getElementById('tf_config').value.trim()
     : getConfigFromForm();
-  const params = new URLSearchParams({ app: pixlet });
-  if (config) params.set('config', config);
-  const url = '/api/preview?' + params.toString();
-  window.open(url, '_blank', 'noopener,noreferrer');
+  openPreviewModal(pixlet, config);
 }
 
 function populateAppSelect(selected = '') {
